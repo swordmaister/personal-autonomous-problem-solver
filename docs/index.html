@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PAPS — Personal Autonomous Problem Solver</title>
+  <meta name="description" content="個人専属・自律型問題解決システム (Personal Autonomous Problem Solver) Webアプリ版（GitHub Pages）" />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%231d4ed8'/%3E%3Ctext x='16' y='22' font-family='sans-serif' font-size='18' font-weight='700' text-anchor='middle' fill='%23ffffff'%3EP%3C/text%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Noto+Sans+JP:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Left Navigation Sidebar -->
+    <aside class="sidebar" aria-label="メインナビゲーション">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">P</div>
+        <div>
+          <div class="brand-title">PAPS</div>
+          <div class="brand-sub">Autonomous Solver</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="main-nav">
+        <button class="nav-item active" data-view="dashboard" id="nav-dashboard">
+          <span class="nav-dot"></span><span>ダッシュボード</span>
+        </button>
+        <button class="nav-item" data-view="user" id="nav-user">
+          <span class="nav-dot"></span><span>ユーザー情報</span>
+        </button>
+        <button class="nav-item" data-view="problem" id="nav-problem">
+          <span class="nav-dot"></span><span>問題入力・分析</span>
+        </button>
+        <button class="nav-item" data-view="solutions" id="nav-solutions">
+          <span class="nav-dot"></span><span>解決策 DB</span>
+        </button>
+        <button class="nav-item" data-view="graph" id="nav-graph">
+          <span class="nav-dot"></span><span>グラフビュー</span>
+        </button>
+        <button class="nav-item" data-view="execution" id="nav-execution">
+          <span class="nav-dot"></span><span>実行・検証ビュー</span>
+        </button>
+        <button class="nav-item" data-view="history" id="nav-history">
+          <span class="nav-dot"></span><span>履歴・分析</span>
+        </button>
+        <button class="nav-item" data-view="permissions" id="nav-permissions">
+          <span class="nav-dot"></span><span>権限・モデル設定</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="env-badge" id="sidebar-engine-status">エンジン状態を確認中…</div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="main-column">
+      <header class="topbar">
+        <div>
+          <h1 class="page-heading" id="view-title">ダッシュボード</h1>
+          <p class="page-subtitle" id="view-subtitle">現在の問題・実行状況・成功率・モデル稼働状況をリアルタイム表示</p>
+        </div>
+        <div class="topbar-controls">
+          <label class="user-switcher-label" for="global-user-select">アクティブユーザー</label>
+          <select id="global-user-select" class="select-input"></select>
+          <button id="btn-refresh-all" class="btn btn-secondary" title="最新状態に同期">再読込</button>
+        </div>
+      </header>
+
+      <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+      <main class="content-area">
+        <!-- 1. DASHBOARD VIEW -->
+        <section class="view-section active" id="view-dashboard">
+          <div class="kpi-strip" id="dashboard-kpis"></div>
+
+          <div class="two-col-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <h2>登録済みの問題</h2>
+                <button class="btn btn-primary btn-sm" id="dash-goto-problem">新規問題を入力</button>
+              </div>
+              <div id="dash-problems-list" class="list-stack"></div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>最近の実行記録</h2>
+                <button class="btn btn-secondary btn-sm" id="dash-goto-history">全履歴を見る</button>
+              </div>
+              <div id="dash-executions-list" class="list-stack"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>利用可能モデル・エンジン稼働状況（実測）</h2>
+              <span class="muted-note">データはブラウザ内(localStorage)に安全保存されます。未設定の外部LLMは架空応答を返しません</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="dash-models-table">
+                <thead>
+                  <tr>
+                    <th>モデル ID</th>
+                    <th>種別</th>
+                    <th>状態</th>
+                    <th>詳細 / 未設定理由</th>
+                    <th>強み</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. USER CONTEXT VIEW -->
+        <section class="view-section" id="view-user">
+          <div class="two-col-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <h2>パーソナルコンテキスト登録</h2>
+                <span class="muted-note">出典・更新日時・確信度を構造化管理</span>
+              </div>
+              <form id="form-add-context" class="form-grid">
+                <div class="field-row">
+                  <div class="field">
+                    <label for="ctx-category">カテゴリ</label>
+                    <select id="ctx-category" class="select-input">
+                      <option value="goal">目標 (goal)</option>
+                      <option value="preference">好み (preference)</option>
+                      <option value="skill">スキル (skill)</option>
+                      <option value="environment_tool">環境・ツール (environment_tool)</option>
+                      <option value="constraint">制約条件 (constraint)</option>
+                      <option value="permission_note">権限メモ (permission_note)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="ctx-source">情報の出所</label>
+                    <select id="ctx-source" class="select-input">
+                      <option value="user_declared">本人申告 (user_declared)</option>
+                      <option value="verified_observation">検証済み観測 (verified_observation)</option>
+                      <option value="ai_suggested">AI推測・要承認 (ai_suggested)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="field-row">
+                  <div class="field">
+                    <label for="ctx-key">項目名</label>
+                    <input id="ctx-key" class="text-input" type="text" placeholder="例: 稼働時間 / 利用OS / 予算制約" required />
+                  </div>
+                  <div class="field">
+                    <label for="ctx-confidence">確信度 (0.0 - 1.0)</label>
+                    <input id="ctx-confidence" class="text-input" type="number" min="0" max="1" step="0.05" value="1.0" required />
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="ctx-value">内容</label>
+                  <textarea id="ctx-value" class="textarea-input" rows="2" placeholder="例: 平日は1日2時間以内、Python 3.12とSQLiteがローカルで利用可能" required></textarea>
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="btn-submit-context">コンテキストを追加</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>新規ユーザープロファイル作成</h2>
+                <span class="muted-note">異なる制約のユーザー切替で個別最適化を比較可能</span>
+              </div>
+              <form id="form-create-user" class="form-grid">
+                <div class="field">
+                  <label for="new-user-name">ユーザー名</label>
+                  <input id="new-user-name" class="text-input" type="text" placeholder="例: 週末起業家プロファイル" required />
+                </div>
+                <div class="field">
+                  <label for="new-user-role">役割・属性</label>
+                  <input id="new-user-role" class="text-input" type="text" placeholder="例: デザイナー / 非エンジニア" required />
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-secondary" id="btn-create-user">プロファイルを作成</button>
+                </div>
+              </form>
+
+              <div class="divider"></div>
+              <div class="sub-header">
+                <h3>AI推測の承認待ちキュー（未承認は事実として利用不可）</h3>
+              </div>
+              <div id="user-pending-suggestions" class="list-stack"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2 id="active-user-context-title">登録済みパーソナルコンテキスト（有効）</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="user-context-table">
+                <thead>
+                  <tr>
+                    <th>カテゴリ</th>
+                    <th>項目名</th>
+                    <th>内容</th>
+                    <th>出所</th>
+                    <th>確信度</th>
+                    <th>更新日時</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3. PROBLEM INPUT & ANALYSIS VIEW -->
+        <section class="view-section" id="view-problem">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>自然言語による問題入力</h2>
+              <div class="preset-bar">
+                <button class="chip-btn" data-preset="reuse">例A: 学習計画（既存再利用）</button>
+                <button class="chip-btn" data-preset="novel">例B: 新規問題（家計改善）</button>
+                <button class="chip-btn" data-preset="custom">例C: 業務自動化（ユーザー別最適化）</button>
+                <button class="chip-btn" data-preset="external">例F: 未許可外部メール送信</button>
+              </div>
+            </div>
+
+            <form id="form-analyze-problem" class="form-grid">
+              <div class="field">
+                <label for="problem-raw-input">解決したい問題・目標・制約を自然言語で入力してください</label>
+                <textarea id="problem-raw-input" class="textarea-input" rows="4" placeholder="例: 4週間以内にPythonとSQLiteで毎朝のタスク集計を自動化する仕組みを作りたい。予算は無料で、テスト手順も含めたい。" required></textarea>
+              </div>
+              <div class="field-row">
+                <div class="field">
+                  <label for="analyze-model-select">分析エンジン / モデル</label>
+                  <select id="analyze-model-select" class="select-input"></select>
+                </div>
+                <div class="field">
+                  <label for="clarify-deadline">補足：期限（任意）</label>
+                  <input id="clarify-deadline" class="text-input" type="text" placeholder="例: 2週間以内 / 2026-06-30" />
+                </div>
+                <div class="field">
+                  <label for="clarify-constraint">補足：追加制約（任意）</label>
+                  <input id="clarify-constraint" class="text-input" type="text" placeholder="例: 無料ツールのみ・外部送信禁止" />
+                </div>
+              </div>
+              <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="btn-analyze-problem">問題を構造化分析・解決策検索</button>
+              </div>
+            </form>
+          </div>
+
+          <div id="analysis-result-area" class="hidden">
+            <div class="two-col-grid">
+              <div class="panel">
+                <div class="panel-header">
+                  <h2>構造化結果（目的・制約・成功条件は実行時に不変）</h2>
+                  <span class="badge badge-info" id="analysis-engine-badge"></span>
+                </div>
+                <div id="analysis-structured-content" class="structured-preview"></div>
+              </div>
+
+              <div class="panel">
+                <div class="panel-header">
+                  <h2>解決策 DB マッチング評価</h2>
+                  <span class="muted-note">類似度・前提条件・ユーザー適合度で判定</span>
+                </div>
+                <div id="analysis-matches-list" class="list-stack"></div>
+
+                <div class="divider"></div>
+                <div class="exec-launch-box">
+                  <div class="field-row">
+                    <label class="checkbox-label">
+                      <input type="checkbox" id="opt-force-new" />
+                      既存を再利用せず、新規解決策を強制生成する
+                    </label>
+                    <label class="checkbox-label">
+                      <input type="checkbox" id="opt-inject-defect" />
+                      初回検証を意図的に失敗させて自動改善ループを検証する（Test D）
+                    </label>
+                  </div>
+                  <div class="form-actions">
+                    <button class="btn btn-secondary" id="btn-save-problem-only">問題のみ登録</button>
+                    <button class="btn btn-primary" id="btn-save-and-execute">登録して自律解決を実行</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4. SOLUTIONS DB VIEW -->
+        <section class="view-section" id="view-solutions">
+          <div class="panel">
+            <div class="panel-header">
+              <h2>解決策データベース（既存テンプレート &amp; 自動生成グラフ）</h2>
+              <span class="muted-note">実行結果の成功率が蓄積され、次回の再利用優先度に反映されます</span>
+            </div>
+            <div id="solutions-grid" class="card-grid"></div>
+          </div>
+        </section>
+
+        <!-- 5. GRAPH VIEW & MUTATION STUDIO -->
+        <section class="view-section" id="view-graph">
+          <div class="panel">
+            <div class="panel-header graph-toolbar">
+              <div class="toolbar-group">
+                <label for="graph-solution-select">解決策:</label>
+                <select id="graph-solution-select" class="select-input"></select>
+                <label for="graph-execution-overlay">実行状態オーバーレイ:</label>
+                <select id="graph-execution-overlay" class="select-input"></select>
+              </div>
+              <div class="toolbar-group">
+                <span class="badge badge-neutral" id="graph-version-badge">v1</span>
+                <span class="badge badge-info" id="graph-node-count-badge">0 nodes</span>
+              </div>
+            </div>
+
+            <div class="graph-workspace">
+              <div class="graph-canvas-wrap" id="graph-canvas-wrap">
+                <svg id="graph-edges-svg" class="graph-edges-svg"></svg>
+                <div id="graph-nodes-layer" class="graph-nodes-layer"></div>
+              </div>
+
+              <aside class="graph-inspector" id="graph-inspector">
+                <h3>ノード詳細インスペクタ</h3>
+                <p class="muted-note">左のグラフからタスクノードをクリックすると、担当エージェント・モデル・ハーネス・依存関係・実行状態を確認できます。</p>
+                <div id="node-inspector-body"></div>
+              </aside>
+            </div>
+          </div>
+
+          <div class="two-col-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <h2>グラフ変更スタジオ（手段のみ変更可・目的/基準は不変）</h2>
+              </div>
+              <form id="form-mutate-graph" class="form-grid">
+                <div class="field-row">
+                  <div class="field">
+                    <label for="mut-type">変更操作</label>
+                    <select id="mut-type" class="select-input">
+                      <option value="add_node">エージェント / タスクを追加 (add_node)</option>
+                      <option value="split_node">選択タスクを並列分割 (split_node)</option>
+                      <option value="swap_model">選択タスクのモデルを変更 (swap_model)</option>
+                      <option value="swap_harness">選択タスクのハーネスを変更 (swap_harness)</option>
+                      <option value="remove_node">選択タスクを削除 (remove_node)</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="mut-target-node">対象ノード</label>
+                    <select id="mut-target-node" class="select-input"></select>
+                  </div>
+                </div>
+                <div id="mut-dynamic-fields" class="form-grid"></div>
+                <div class="field">
+                  <label for="mut-reason">変更理由（必須・履歴保存）</label>
+                  <input id="mut-reason" class="text-input" type="text" placeholder="例: 品質チェック専門エージェントを追加して検証合格率を高める" required />
+                </div>
+                <div class="field">
+                  <label for="mut-effect">期待効果（必須・履歴保存）</label>
+                  <input id="mut-effect" class="text-input" type="text" placeholder="例: 制約漏れを事前検出し再試行回数を削減する" required />
+                </div>
+                <div class="form-actions">
+                  <label class="checkbox-label">
+                    <input type="checkbox" id="mut-force-major" />
+                    重大変更として人間の承認キューに入れる
+                  </label>
+                  <button type="submit" class="btn btn-primary" id="btn-apply-mutation">グラフ変更を適用 / 申請</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>バージョン履歴・承認・ロールバック</h2>
+              </div>
+              <div id="graph-versions-list" class="list-stack"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 6. EXECUTION & VERIFICATION VIEW -->
+        <section class="view-section" id="view-execution">
+          <div class="panel">
+            <div class="panel-header graph-toolbar">
+              <div class="toolbar-group">
+                <label for="exec-select">実行記録:</label>
+                <select id="exec-select" class="select-input"></select>
+              </div>
+              <div class="toolbar-group">
+                <button class="btn btn-secondary btn-sm" id="btn-download-deliverable">成果物(.md)をダウンロード</button>
+                <button class="btn btn-secondary btn-sm" id="btn-open-exec-in-graph">グラフビューで状態表示</button>
+              </div>
+            </div>
+            <div id="execution-detail-body">
+              <p class="muted-note">実行を選択するか、「問題入力・分析」画面から自律解決を実行してください。</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- 7. HISTORY & ANALYTICS VIEW -->
+        <section class="view-section" id="view-history">
+          <div class="two-col-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <h2>モデル別パフォーマンス分析</h2>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="analytics-model-table">
+                  <thead>
+                    <tr>
+                      <th>モデル</th>
+                      <th>種別</th>
+                      <th>実行数</th>
+                      <th>成功率</th>
+                      <th>平均時間</th>
+                      <th>合計費用</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>ハーネス別・失敗原因分析</h2>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="analytics-harness-table">
+                  <thead>
+                    <tr>
+                      <th>ハーネス</th>
+                      <th>実行数</th>
+                      <th>成功率</th>
+                      <th>平均時間</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+              <div class="divider"></div>
+              <h3 class="sub-title">失敗原因カテゴリ集計</h3>
+              <div id="analytics-failure-list" class="tag-list"></div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>全実行履歴・改善記録</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="history-executions-table">
+                <thead>
+                  <tr>
+                    <th>実行 ID</th>
+                    <th>問題</th>
+                    <th>解決策 (Ver)</th>
+                    <th>状態</th>
+                    <th>試行数</th>
+                    <th>時間</th>
+                    <th>費用</th>
+                    <th>改善回数</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- 8. PERMISSIONS & PROVIDER GOVERNANCE VIEW -->
+        <section class="view-section" id="view-permissions">
+          <div class="two-col-grid">
+            <div class="panel">
+              <div class="panel-header">
+                <h2>AI 実行権限ポリシー（ユーザー別）</h2>
+                <span class="muted-note">禁止された外部操作は実行前に強制ブロックされます</span>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table" id="permissions-table">
+                  <thead>
+                    <tr>
+                      <th>操作権限 (Capability)</th>
+                      <th>説明</th>
+                      <th>許可</th>
+                      <th>上限予算($)</th>
+                      <th>更新</th>
+                    </tr>
+                  </thead>
+                  <tbody></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel">
+              <div class="panel-header">
+                <h2>外部 LLM プロバイダ設定（メモリ保持のみ）</h2>
+                <span class="muted-note">APIキーはブラウザメモリにのみ保持され、保存・外部送信されません</span>
+              </div>
+              <form id="form-provider-config" class="form-grid">
+                <div class="field">
+                  <label for="prov-select">プロバイダ</label>
+                  <select id="prov-select" class="select-input">
+                    <option value="gemini">Google Gemini (GEMINI_API_KEY)</option>
+                    <option value="openai">OpenAI (OPENAI_API_KEY)</option>
+                    <option value="ollama">Local Ollama (OLLAMA_BASE_URL)</option>
+                  </select>
+                </div>
+                <div class="field" id="prov-key-field">
+                  <label for="prov-api-key">API Key（タブ限定・空でクリア）</label>
+                  <input id="prov-api-key" class="text-input" type="password" placeholder="AIza... / sk-..." autocomplete="off" />
+                </div>
+                <div class="field hidden" id="prov-url-field">
+                  <label for="prov-base-url">Ollama Base URL</label>
+                  <input id="prov-base-url" class="text-input" type="text" placeholder="http://localhost:11434" />
+                </div>
+                <div class="form-actions">
+                  <button type="submit" class="btn btn-primary" id="btn-save-provider">プロバイダ設定を反映</button>
+                </div>
+              </form>
+
+              <div class="divider"></div>
+              <div class="sub-header">
+                <h3>ブラウザ内データ管理 (localStorage バックアップ / 復元)</h3>
+              </div>
+              <div class="form-actions" style="justify-content:flex-start">
+                <button class="btn btn-secondary btn-sm" id="btn-export-json">JSONエクスポート</button>
+                <label class="btn btn-secondary btn-sm" style="cursor:pointer">
+                  JSONインポート
+                  <input type="file" id="input-import-json" accept=".json" class="hidden" />
+                </label>
+                <button class="btn btn-danger btn-sm" id="btn-reset-seed">初期データへリセット</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel">
+            <div class="panel-header">
+              <h2>権限監査ログ（Permission Audit Log）</h2>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table" id="audit-logs-table">
+                <thead>
+                  <tr>
+                    <th>日時</th>
+                    <th>判定</th>
+                    <th>権限</th>
+                    <th>対象ノード / 操作</th>
+                    <th>理由</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

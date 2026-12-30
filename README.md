@@ -2,7 +2,13 @@
 
 個人専属・自律型問題解決システムの初期実働プロトタイプ。
 
-## クイックスタート
+## Webアプリ（GitHub Pages）
+
+インストール不要でブラウザからそのまま利用できます（データはブラウザの `localStorage` に永続保存、JSONバックアップ／Markdown出力・BYOKでのGemini/OpenAI/Ollama API接続対応）：
+
+👉 **https://swordmaister.github.io/personal-autonomous-problem-solver/**
+
+## ローカルサーバー起動（FastAPI + SQLite版）
 
 ```bash
 cd /home/antigravity/paps
